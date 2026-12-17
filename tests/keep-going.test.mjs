@@ -52,12 +52,13 @@ test("gallery ships stills and videos, skipping ads, 14 (duplicate) and 24 (404)
   const posters = files.filter((name) => name.endsWith("-poster.webp"));
   const videos = files.filter((name) => name.endsWith(".mp4"));
 
-  assert.equal(images.length, 56);
+  assert.equal(images.length, 57);
   assert.equal(videos.length, 2);
   assert.equal(posters.length, 2);
   assert.ok(images.includes("1.webp"));
   assert.ok(images.includes("16.webp"));
   assert.ok(images.includes("19.webp"));
+  assert.ok(images.includes("61.webp"));
   assert.ok(!images.includes("14.webp"));
   assert.ok(!images.includes("24.webp"));
   assert.ok(videos.includes("59.mp4"));

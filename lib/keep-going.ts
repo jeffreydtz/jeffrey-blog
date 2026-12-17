@@ -6,8 +6,9 @@ import { imageSize } from "image-size";
 /**
  * Galería /keep-going — assets en public/keep-going/.
  * Importados de jackfriks.com/keep-going: 1–16.jpeg (salvo 14, duplicado de 5)
- * y 17–58.webp (salvo 24, 404), más 59/60 como video + poster. Sin avisos,
- * foto ni OG del original. 19.webp es un webp animado: se sirve tal cual.
+ * y 17–58.webp (salvo 24, 404), más 59/60 como video + poster. 61.webp es
+ * una adición posterior. Sin avisos, foto ni OG del original. 19.webp es un
+ * webp animado: se sirve tal cual.
  */
 
 export type KeepGoingImage = {
