@@ -102,6 +102,35 @@ export function PerfumeShelf() {
       )}
 
       <div className={styles.detail}>
+        {/* La navegación va antes de la ficha en el DOM: en el teléfono se ve
+            pegada al escenario y el orden de foco y de lectura coincide con el
+            visual. En escritorio la grilla la ubica a la derecha. */}
+        {/* aria-disabled y no disabled: al llegar a un extremo el botón con
+            foco no lo pierde (goTo ya acota el índice). */}
+        <nav className={styles.gallery} aria-label={ui.perfumes.browse}>
+          <button
+            type="button"
+            className={styles.arrow}
+            aria-label={ui.perfumes.previous}
+            aria-disabled={selected === 0}
+            onClick={() => goTo(selected - 1)}
+          >
+            <Arrow direction="left" />
+          </button>
+          <p className={styles.count} data-tnum>
+            {selected + 1} / {perfumes.length}
+          </p>
+          <button
+            type="button"
+            className={styles.arrow}
+            aria-label={ui.perfumes.next}
+            aria-disabled={selected === perfumes.length - 1}
+            onClick={() => goTo(selected + 1)}
+          >
+            <Arrow direction="right" />
+          </button>
+        </nav>
+
         <section
           className={styles.copy}
           aria-label={ui.perfumes.selected}
@@ -178,30 +207,6 @@ export function PerfumeShelf() {
             </div>
           ) : null}
         </section>
-
-        <nav className={styles.gallery} aria-label={ui.perfumes.browse}>
-          <button
-            type="button"
-            className={styles.arrow}
-            aria-label={ui.perfumes.previous}
-            disabled={selected === 0}
-            onClick={() => goTo(selected - 1)}
-          >
-            <Arrow direction="left" />
-          </button>
-          <p className={styles.count} data-tnum>
-            {selected + 1} / {perfumes.length}
-          </p>
-          <button
-            type="button"
-            className={styles.arrow}
-            aria-label={ui.perfumes.next}
-            disabled={selected === perfumes.length - 1}
-            onClick={() => goTo(selected + 1)}
-          >
-            <Arrow direction="right" />
-          </button>
-        </nav>
       </div>
 
       {failed ? null : (

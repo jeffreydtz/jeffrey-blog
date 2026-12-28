@@ -172,7 +172,10 @@ export function slab(
   return add(k, parent, crease(welded, 0.6), material, 0, 0, 0, order);
 }
 
-/** Superficie paramétrica (u, v en 0–1) con filos según `angle`. */
+/**
+ * Superficie paramétrica (u, v en 0–1) con filos según `angle`; con "smooth"
+ * las normales salen de la propia función, sin escalones de la malla.
+ */
 export function surface(
   k: BottleKit,
   parent: THREE.Object3D,
@@ -180,7 +183,7 @@ export function surface(
   vs: readonly number[],
   point: (u: number, v: number) => readonly [number, number, number],
   material: THREE.Material,
-  angle: number,
+  angle: number | "smooth",
 ) {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -205,7 +208,24 @@ export function surface(
   );
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(index);
-  return add(k, parent, crease(geometry, angle), material);
+  if (angle !== "smooth") {
+    return add(k, parent, crease(geometry, angle), material);
+  }
+  const normals: number[] = [];
+  const du = new THREE.Vector3();
+  const dv = new THREE.Vector3();
+  const back = new THREE.Vector3();
+  const e = 1e-3;
+  for (const v of vs) {
+    const [low, high] = [Math.max(0, v - e), Math.min(1, v + e)];
+    for (const u of us) {
+      du.fromArray(point(u + e, v)).sub(back.fromArray(point(u - e, v)));
+      dv.fromArray(point(u, high)).sub(back.fromArray(point(u, low)));
+      normals.push(...du.cross(dv).normalize().toArray());
+    }
+  }
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  return add(k, parent, geometry, material);
 }
 
 export function steps(count: number) {
@@ -465,41 +485,21 @@ export function centered(ctx: CanvasRenderingContext2D) {
   ctx.textBaseline = "middle";
 }
 
-/** Cordón de sección redonda en un mapa de alturas (sólo sube, nunca tapa). */
-export function cord(
-  ctx: CanvasRenderingContext2D,
-  path: Path2D,
-  width: number,
-  low: number,
-  high: number,
-  layers = 6,
-) {
-  ctx.save();
-  ctx.globalCompositeOperation = "lighten";
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (let i = 0; i < layers; i += 1) {
-    const t = i / (layers - 1);
-    const level = Math.round((low + (high - low) * Math.sqrt(t)) * 255);
-    ctx.strokeStyle = `rgb(${level},${level},${level})`;
-    ctx.lineWidth = width * (1 - t * 0.86);
-    ctx.stroke(path);
-  }
-  ctx.restore();
-}
-
 export type Relief = {
   /** Mapa de normales listo para `normalMap`. */
   normal: THREE.CanvasTexture;
   /** El mapa de alturas pintado, para sombrear el color a juego. */
   height: HTMLCanvasElement;
+  /** Las alturas ya talladas y suavizadas, fila por fila. */
+  field: Float32Array;
   /** Altura 0–1 en (u, v), con v hacia arriba. */
   sample: (u: number, v: number) => number;
 };
 
 /**
  * Relieve: se pinta un mapa de alturas en grises (negro = hundido) y se
- * derivan las normales. `soften` pasa un desenfoque para matar los cantos.
+ * derivan las normales. `soften` pasa un desenfoque para matar los cantos y
+ * `carve` retoca las alturas en coma flotante antes de suavizar.
  */
 export function relief(
   k: BottleKit,
@@ -508,6 +508,7 @@ export function relief(
   strength: number,
   paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
   soften = 1,
+  carve?: (data: Float32Array, w: number, h: number) => void,
 ): Relief {
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -518,6 +519,7 @@ export function relief(
   const pixels = ctx.getImageData(0, 0, w, h).data;
   let field = new Float32Array(w * h);
   for (let i = 0; i < field.length; i += 1) field[i] = pixels[i * 4] / 255;
+  carve?.(field, w, h);
   const wrapX = (x: number) => (x + w) % w;
   const clampY = (y: number) => Math.min(h - 1, Math.max(0, y));
   for (let pass = 0; pass < soften; pass += 1) {
@@ -554,7 +556,7 @@ export function relief(
       const nx =
         (field[y * w + wrapX(x - 1)] - field[y * w + wrapX(x + 1)]) * strength;
       const ny = (field[down + x] - field[up + x]) * strength;
-      const scale = 127.5 / Math.hypot(nx, ny, 1);
+      const scale = 127.5 / Math.sqrt(nx * nx + ny * ny + 1);
       const o = (y * w + x) * 4;
       image.data[o] = nx * scale + 127.5;
       image.data[o + 1] = ny * scale + 127.5;
@@ -571,6 +573,7 @@ export function relief(
   return {
     normal,
     height: canvas,
+    field,
     sample: (u, v) =>
       field[
         clampY(Math.round((1 - v) * (h - 1))) * w +

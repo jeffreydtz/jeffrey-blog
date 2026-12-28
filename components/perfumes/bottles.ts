@@ -4,7 +4,6 @@ import type { PerfumeId } from "@/lib/perfumes-data";
 import {
   add,
   centered,
-  cord,
   crystal,
   cyl,
   glassContour,
@@ -27,6 +26,7 @@ import {
   type Built,
   type Corner,
 } from "./bottle-kit";
+import { cut, field, medusa, sample } from "./carve";
 
 /**
  * Frascos procedurales de /perfumes: geometría y materiales de Three.js más
@@ -346,30 +346,6 @@ function mandarinSky(k: BottleKit): Built {
 
 /* ═══════════════════════════════ 3 · Khamrah ═══════════════════════════════ */
 
-/** Hoja tallada: huso con un filo central, hundido en el vidrio. */
-function leafCut(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  length: number,
-  width: number,
-  angle: number,
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  for (let i = 0; i < 6; i += 1) {
-    const t = 1 - i / 6;
-    ctx.fillStyle = gray(0.78 - i * 0.13);
-    ctx.beginPath();
-    ctx.moveTo((-length / 2) * (0.75 + t * 0.25), 0);
-    ctx.quadraticCurveTo(0, -width * t, (length / 2) * (0.75 + t * 0.25), 0);
-    ctx.quadraticCurveTo(0, width * t, (-length / 2) * (0.75 + t * 0.25), 0);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 function khamrah(k: BottleKit): Built {
   const group = new THREE.Group();
   const W = 1.2;
@@ -378,126 +354,165 @@ function khamrah(k: BottleKit): Built {
   const capH = 0.78;
 
   /**
-   * Talla de cada cara: dos campos de hojas diagonales que se cruzan sobre
-   * una diagonal, y una franja de acanaladuras verticales en el borde.
+   * Talla de cada cara: bandas de cortes rectos y paralelos en diagonal que se
+   * encuentran en espiga, y estrías verticales sobre el canto derecho.
    */
-  const cuts = (lean: 1 | -1) =>
-    relief(
+  const RISE = 1.08;
+  type Hatch = (
+    box: readonly [x0: number, y0: number, x1: number, y1: number],
+    lean: 1 | -1,
+    pitch: number,
+    /** Franja que ocupa entre diagonales "/" (valores de y + x·RISE). */
+    span?: readonly [number, number],
+  ) => void;
+  const carved = (
+    faceH: number,
+    thickness: number,
+    shine: number,
+    engrave: (hatch: Hatch) => void,
+  ) => {
+    const w = 768;
+    const h = Math.round((w * faceH) / W);
+    const face = relief(
       k,
-      768,
-      768,
-      11,
-      (ctx, w, h) => {
-        ctx.fillStyle = gray(0.9);
-        ctx.fillRect(0, 0, w, h);
-        const field = (clip: number[][], angle: number, shift: number) => {
-          ctx.save();
-          ctx.beginPath();
-          clip.forEach(([x, y], i) =>
-            i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h),
-          );
-          ctx.closePath();
-          ctx.clip();
-          ctx.translate(w / 2, h / 2);
-          ctx.rotate(angle);
-          for (let row = -9; row <= 9; row += 1) {
-            const drift = ((row * 97 + shift) % 160) - 80;
-            for (let col = -2; col <= 2; col += 1) {
-              leafCut(
-                ctx,
-                col * 372 + drift,
-                row * 62,
-                390 - ((row * 53 + col * 31 + 400) % 90),
-                50,
-                0.05 * Math.sin(row * 1.7),
-              );
-            }
+      w,
+      h,
+      17,
+      () => {},
+      1,
+      (data) => {
+        data.fill(1);
+        // Unidades del frasco, con el origen arriba a la izquierda.
+        const glass = { ...field(1, 1, 0, 0, w / W), data, w, h };
+        engrave(([x0, y0, x1, y1], lean, pitch, span) => {
+          // Rectas y = slope·x + c, recortadas a la caja de la banda.
+          const slope = lean * RISE;
+          const gap = pitch * Math.hypot(1, RISE);
+          const cs = [
+            y0 - slope * x0,
+            y1 - slope * x1,
+            y0 - slope * x1,
+            y1 - slope * x0,
+          ];
+          const end = Math.max(...cs);
+          let row = 0;
+          for (let c = Math.min(...cs) + gap / 2; c < end; c += gap) {
+            // La banda "/" no se recorta: entra entera o no entra.
+            if (span && lean < 0 && (c < span[0] || c > span[1])) continue;
+            const at = [(y0 - c) / slope, (y1 - c) / slope];
+            if (span && lean > 0)
+              at.push(...span.map((d) => (d - c) / (2 * slope)));
+            const uneven = 0.014 * Math.sin((row += 1) * 2.3);
+            const from =
+              Math.max(
+                x0,
+                Math.min(at[0], at[1]),
+                Math.min(at[2] ?? x0, at[3] ?? x0),
+              ) +
+              0.014 +
+              uneven;
+            const to =
+              Math.min(
+                x1,
+                Math.max(at[0], at[1]),
+                Math.max(at[2] ?? x1, at[3] ?? x1),
+              ) -
+              0.014 +
+              uneven;
+            if (to - from < 0.06) continue;
+            cut(
+              glass,
+              from,
+              slope * from + c,
+              to,
+              slope * to + c,
+              pitch * 0.45,
+              0.62,
+            );
           }
-          ctx.restore();
-        };
-        const split = 0.84;
-        field(
-          [
-            [0, 0],
-            [split, 0],
-            [split, 0.12],
-            [0.08, 1],
-            [0, 1],
-          ],
-          0.86 * lean,
-          20,
-        );
-        field(
-          [
-            [split, 0.12],
-            [split, 1],
-            [0.08, 1],
-          ],
-          -0.8 * lean,
-          90,
-        );
+        });
         for (let i = 0; i < 3; i += 1) {
-          leafCut(
-            ctx,
-            w * (split + 0.032 + i * 0.05),
-            h / 2,
-            h * 1.25,
-            26,
-            Math.PI / 2,
-          );
+          const x = W - 0.195 + i * 0.068;
+          cut(glass, x, 0.05, x, faceH - 0.05, 0.029, 0.55);
         }
       },
-      2,
     );
-  const bodyCut = cuts(-1);
-  const capCut = cuts(1);
-  const cutGlass = (map: THREE.Texture) =>
-    crystal(k, {
-      normalMap: map,
-      thickness: 0.22,
-      envMapIntensity: 1.35,
+    // Cada corte tiene una faceta en sombra: es lo que lo dibuja en la foto.
+    const facets = k.tex(w, h, (ctx) => {
+      const image = ctx.createImageData(w, h);
+      const f = face.field;
+      for (let i = 0; i < w * h; i += 1) {
+        const x = i % w;
+        const gx = x && x < w - 1 ? f[i + 1] - f[i - 1] : 0;
+        const gy = (f[i + w] ?? f[i]) - (f[i - w] ?? f[i]);
+        const away = Math.max(0, gx * 0.55 + gy) * 9;
+        const keel = Math.max(0, 0.62 - f[i]) * 1.1;
+        const tone = 255 * (1 - Math.min(0.55, away * 0.55 + keel));
+        image.data[i * 4] = tone;
+        image.data[i * 4 + 1] = tone * 0.985;
+        image.data[i * 4 + 2] = tone * 0.96;
+        image.data[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(image, 0, 0);
+    });
+    return crystal(k, {
+      map: facets,
+      normalMap: face.normal,
+      thickness,
+      specularIntensity: shine,
       attenuationColor: new THREE.Color("#e6dccb"),
     });
-  const gold = metal(k, "#e0b45c", 0.2);
+  };
+  const bodyGlass = carved(bodyH, 0.2, 0.3, (hatch) => {
+    // Tres campos separados por dos diagonales: hombro "\\", la banda larga
+    // "/" que cruza la cara de punta a punta, y el pie otra vez "\\".
+    hatch([0.05, 0.05, 0.96, 1.12], 1, 0.09, [0, 0.7]);
+    hatch([0.05, 0.05, 0.96, 1.12], -1, 0.09, [0.7, 1.66]);
+    hatch([0.05, 0.05, 0.96, 1.12], 1, 0.09, [1.66, 2.4]);
+  });
+  const capGlass = carved(capH, 0.06, 1, (hatch) => {
+    hatch([0.05, 0.05, 0.8, capH - 0.05], 1, 0.09);
+    hatch([0.8, 0.05, 0.97, capH - 0.05], -1, 0.09);
+  });
+  const steel = metal(k, "#ded3ba", 0.5, { metalness: 0.45 });
 
   // Jugo ámbar sobre un fondo grueso de vidrio.
   add(
     k,
     group,
-    new RoundedBoxGeometry(W - 0.17, bodyH - 0.32, D - 0.17, 4, 0.05),
-    tinted(k, "#c4660c", "#f2a02c", { curve: 1, glow: 0.76 }),
+    new RoundedBoxGeometry(W - 0.15, bodyH - 0.29, D - 0.15, 4, 0.05),
+    tinted(k, "#dd7411", "#ffb040", { curve: 1, glow: 0.8 }),
     0,
-    0.25 + (bodyH - 0.32) / 2,
+    0.22 + (bodyH - 0.29) / 2,
   );
   add(
     k,
     group,
-    new RoundedBoxGeometry(W, bodyH, D, 4, 0.035),
-    cutGlass(bodyCut.normal),
+    new RoundedBoxGeometry(W, bodyH, D, 4, 0.03),
+    bodyGlass,
     0,
     bodyH / 2,
   );
 
-  // Tapa de cristal, apenas más angosta, con el pulverizador dorado adentro.
-  const capY = bodyH + 0.018;
-  cyl(k, group, 0.23, 0.05, gold, capY);
-  cyl(k, group, 0.15, 0.3, gold, capY + 0.05);
-  cyl(k, group, 0.125, 0.2, gold, capY + 0.36);
+  // Tapa de cristal con el pulverizador: un tubo liso y claro, casi del alto
+  // de la tapa, que se adivina entre los cortes.
+  const capY = bodyH + 0.012;
+  cyl(k, group, 0.17, 0.64, steel, capY);
   add(
     k,
     group,
-    new RoundedBoxGeometry(W - 0.05, capH, D - 0.05, 4, 0.035),
-    cutGlass(capCut.normal),
+    new RoundedBoxGeometry(W - 0.03, capH, D - 0.03, 4, 0.03),
+    capGlass,
     0,
     capY + capH / 2,
   );
 
   const plaque = k.tex(512, 512, (ctx, w, h, { sans, geometric }) => {
     const fill = ctx.createLinearGradient(0, 0, w, h);
-    fill.addColorStop(0, "#eac068");
-    fill.addColorStop(0.45, "#dca83f");
-    fill.addColorStop(0.6, "#f0cc7b");
-    fill.addColorStop(1, "#c8922f");
+    fill.addColorStop(0, "#f0c768");
+    fill.addColorStop(0.45, "#e6b650");
+    fill.addColorStop(0.6, "#f4d184");
+    fill.addColorStop(1, "#dcab48");
     ctx.fillStyle = fill;
     ctx.fillRect(0, 0, w, h);
     centered(ctx);
@@ -513,7 +528,12 @@ function khamrah(k: BottleKit): Built {
     k,
     group,
     new RoundedBoxGeometry(0.47, 0.49, 0.022, 3, 0.008),
-    metal(k, "#ffffff", 0.36, { map: plaque, metalness: 0.45 }),
+    // `transparent` la saca del pase de transmisión: el vidrio no la refracta.
+    metal(k, "#ffffff", 0.42, {
+      map: plaque,
+      metalness: 0.2,
+      transparent: true,
+    }),
     0.06,
     0.54,
     D / 2 + 0.012,
@@ -645,6 +665,22 @@ function bhararaKing(k: BottleKit): Built {
 
 /* ══════════════════════════════ 5 · Eros ══════════════════════════════ */
 
+/** Varillas del laberinto interior: x, y inicial y final, en 0–1. */
+const MAZE = [
+  [0.1, 0.1, 0.26],
+  [0.29, 0.04, 0.12],
+  [0.55, 0.02, 0.04],
+  [0.76, 0.02, 0.1],
+  [0.92, 0.18, 0.34],
+  [0.08, 0.5, 0.72],
+  [0.24, 0.62, 0.9],
+  [0.4, 0.93, 0.96],
+  [0.6, 0.93, 0.96],
+  [0.76, 0.5, 0.66],
+  [0.92, 0.6, 0.8],
+  [0.78, 0.88, 0.94],
+] as const;
+
 /** Una vuelta de greca por unidad, como trazo continuo (para ensanchar). */
 function meander(
   path: Path2D,
@@ -663,7 +699,7 @@ function meander(
     [0.76, 0.68],
     [0.28, 0.68],
     [0.28, 0.34],
-    [0.52, 0.34],
+    [0.6, 0.34],
   ];
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
@@ -679,98 +715,6 @@ function meander(
   }
 }
 
-function curve(points: number[]) {
-  const path = new Path2D();
-  path.moveTo(points[0], points[1]);
-  for (let i = 2; i < points.length; i += 6) {
-    path.bezierCurveTo(
-      points[i],
-      points[i + 1],
-      points[i + 2],
-      points[i + 3],
-      points[i + 4],
-      points[i + 5],
-    );
-  }
-  return path;
-}
-
-/** Bulto suave (elipse con cúspide) en un mapa de alturas. */
-function dome(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  rx: number,
-  ry: number,
-  high: number,
-  low = 0,
-  composite: GlobalCompositeOperation = "lighten",
-  turn = 0,
-) {
-  ctx.save();
-  ctx.globalCompositeOperation = composite;
-  ctx.translate(x, y);
-  ctx.rotate(turn);
-  ctx.scale(rx, ry);
-  const fill = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-  for (let i = 0; i <= 8; i += 1) {
-    const t = i / 8;
-    fill.addColorStop(t, gray(low + (high - low) * Math.sqrt(1 - t * t)));
-  }
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.arc(0, 0, 1, 0, TAU);
-  ctx.fill();
-  ctx.restore();
-}
-
-/**
- * Cabeza de Medusa como mapa de alturas, centrada en (0, 0) y de ±150 de
- * ancho: alas, melena en mechones, rostro y las serpientes anudadas abajo.
- */
-function medusa(ctx: CanvasRenderingContext2D) {
-  const both = (points: number[], width: number, low: number, high: number) => {
-    cord(ctx, curve(points), width, low, high);
-    cord(ctx, curve(points.map((v, i) => (i % 2 ? v : -v))), width, low, high);
-  };
-  dome(ctx, 0, -14, 96, 104, 0.52, 0.3);
-  // Alas: tres plumas por lado que caen hacia afuera.
-  both([40, -66, 88, -98, 138, -72, 150, 6], 26, 0.3, 0.74);
-  both([44, -50, 86, -74, 120, -52, 134, 0], 22, 0.3, 0.68);
-  both([48, -36, 80, -52, 104, -36, 114, -2], 18, 0.3, 0.64);
-  // Melena: mechones altos que se abren desde la frente.
-  both([4, -58, 14, -112, 58, -112, 50, -62], 25, 0.36, 0.88);
-  both([18, -46, 34, -94, 82, -88, 66, -34], 23, 0.36, 0.84);
-  both([10, -84, 22, -124, 52, -116, 62, -92], 18, 0.36, 0.8);
-  both([34, -40, 66, -66, 92, -36, 70, -6], 22, 0.36, 0.8);
-  cord(ctx, curve([-10, -54, -22, -104, 20, -122, 14, -70]), 20, 0.4, 0.94);
-  // Rizos laterales.
-  both([56, -20, 98, -14, 104, 34, 74, 34], 20, 0.32, 0.78);
-  both([62, 6, 88, 34, 92, 72, 58, 62], 19, 0.32, 0.76);
-  both([50, 26, 70, 52, 66, 86, 44, 78], 16, 0.32, 0.72);
-  // Serpientes: lazos bajo la mandíbula y nudo en el mentón.
-  both([44, 70, 104, 74, 100, 128, 70, 118], 15, 0.3, 0.76);
-  both([70, 118, 50, 108, 52, 92, 26, 96], 14, 0.3, 0.72);
-  cord(ctx, curve([-28, 96, -10, 114, 10, 114, 28, 96]), 13, 0.3, 0.72);
-  // Rostro.
-  dome(ctx, 0, 18, 49, 76, 0.86, 0.34, "source-over");
-  dome(ctx, 0, -20, 38, 26, 0.92, 0.7);
-  dome(ctx, 0, 76, 17, 14, 0.9, 0.62);
-  both([22, 42, 26, 46, 28, 52, 24, 58], 16, 0.6, 0.84);
-  // Cuencas hundidas, cejas, párpados, nariz y boca.
-  for (const side of [-1, 1]) {
-    dome(ctx, side * 20, 8, 15, 9, 0.5, 0.78, "darken");
-    dome(ctx, side * 20, 9, 9, 5, 0.82, 0.62);
-  }
-  both([7, -2, 14, -12, 28, -12, 38, 2], 6, 0.8, 1);
-  cord(ctx, curve([0, -4, -1, 10, -1, 22, 0, 34]), 12, 0.8, 1);
-  dome(ctx, 0, 36, 12, 7, 1, 0.78);
-  dome(ctx, 0, 47, 15, 3.5, 0.52, 0.76, "darken");
-  dome(ctx, 0, 53, 15, 4.5, 0.98, 0.74);
-  dome(ctx, 0, 60, 13, 5, 0.95, 0.74);
-  cord(ctx, curve([-14, 56, -6, 58, 6, 58, 14, 56]), 2, 0.4, 0.4, 2);
-}
-
 function eros(k: BottleKit): Built {
   const group = new THREE.Group();
   const W = 1.5;
@@ -778,9 +722,8 @@ function eros(k: BottleKit): Built {
   const D = 0.5;
   const S = 1024;
   const gold = metal(k, "#dcb055", 0.2);
-  const MX = 0.5;
-  const MY = 0.425; // centro de la Medusa, desde arriba
-  const MS = 1.52; // escala de la Medusa en la cara
+  // Medusa a escala de la foto: origen arriba al centro de la cabeza.
+  const head = medusa(field(S, S, S / 2, 195, 0.535));
 
   const face = relief(
     k,
@@ -809,23 +752,6 @@ function eros(k: BottleKit): Built {
         meander(path, inset, h - inset, len, size, -Math.PI / 2, count);
         return path;
       };
-      // Panel interior: laberinto más fino detrás de la cabeza.
-      ridges(frame(224, 128, 3), [
-        [31, 0.62],
-        [21, 0.26],
-        [11, 0.6],
-      ]);
-      ridges(frame(372, 120, 2), [
-        [31, 0.62],
-        [21, 0.26],
-        [11, 0.6],
-      ]);
-      const inner = new Path2D();
-      inner.rect(204, 204, w - 408, h - 408);
-      ridges(inner, [
-        [14, 0.12],
-        [5, 0.5],
-      ]);
       ridges(frame(44, 138, 4), [
         [44, 0.86],
         [34, 0.32],
@@ -836,39 +762,81 @@ function eros(k: BottleKit): Built {
       const outer = new Path2D();
       outer.rect(9, 9, w - 18, h - 18);
       ridges(outer, [[12, 0.8]]);
-      // Placa lisa para la tipografía.
-      ctx.fillStyle = gray(0.42);
-      ctx.fillRect(w / 2 - 164, 684, 328, 132);
-      ctx.save();
-      ctx.translate(w * MX, h * MY);
-      ctx.scale(MS, MS);
-      medusa(ctx);
-      ctx.restore();
     },
     1,
+    (data, w) => {
+      // Panel interior: el laberinto son curvas de nivel alrededor de unas
+      // pocas varillas, así las líneas corren paralelas y llenan todo.
+      const from = 206;
+      const size = w - from * 2;
+      for (let y = 0; y < size; y += 1) {
+        const v = y / size;
+        const near = MAZE.map(([sx, a, b]) => [sx, Math.max(a - v, v - b, 0)]);
+        for (let x = 0; x < size; x += 1) {
+          const at = (y + from) * w + x + from;
+          // Bajo la cabeza no hace falta dibujarlo.
+          if (head.data[at] >= 0.08) continue;
+          const u = x / size;
+          let d = 1;
+          for (const [sx, away] of near) {
+            const across = Math.abs(u - sx);
+            const reach = across > away ? across : away;
+            if (reach < d) d = reach;
+          }
+          const edge = Math.min(u, v, 1 - u, 1 - v) * size;
+          const line = 0.5 + 0.5 * Math.cos((d * size * TAU) / 17);
+          // Detrás de la tipografía las líneas se aplanan para que se lea.
+          const text = Math.abs(u - 0.5) < 0.28 && v > 0.78 && v < 0.985;
+          const deep = text ? 0.12 : 0.46;
+          data[at] = edge < 5 ? 0.1 : 0.2 + deep * line ** 0.7;
+        }
+      }
+      // La cabeza tapa la greca; sus alturas van a escala real de la cara.
+      for (let i = 0; i < data.length; i += 1) {
+        const z = head.data[i];
+        if (z <= 0) continue;
+        const cover = Math.min(1, z / 0.08);
+        data[i] = data[i] * (1 - cover) + (0.3 + z * 5) * cover;
+      }
+    },
   );
+  /**
+   * El vidrio se lee por su pendiente: lo que mira de frente deja pasar luz y
+   * lo que se inclina va al petróleo oscuro, como en la foto.
+   */
+  const shade = document.createElement("canvas");
+  shade.width = S;
+  shade.height = S;
+  const shading = shade.getContext("2d");
+  if (shading) {
+    const image = shading.createImageData(S, S);
+    const dark = [3, 34, 45];
+    const light = [56, 178, 190];
+    for (let i = 0; i < S * S; i += 1) {
+      const x = i % S;
+      const f = face.field;
+      const gx = x && x < S - 1 ? f[i + 1] - f[i - 1] : 0;
+      const gy = (f[i + S] ?? f[i]) - (f[i - S] ?? f[i]);
+      const z = head.data[i];
+      const slope = 1 / Math.sqrt((gx * gx + gy * gy) * 17.6 + 1);
+      const lit = Math.max(-0.12, Math.min(0.2, (gx + gy) * 0.5));
+      const depth =
+        z > 0 ? 0.04 + 0.78 * Math.min(1, z * 1.1) ** 1.7 : f[i] * 1.45;
+      const u = x / S - 0.5;
+      const v = Math.floor(i / S) / S - 0.5;
+      const rim =
+        1 - 0.62 * Math.min(1, 2 * Math.max(Math.abs(u), Math.abs(v))) ** 3;
+      const tone = Math.min(1, Math.max(0, (depth * slope ** 1.7 + lit) * rim));
+      for (let c = 0; c < 3; c += 1) {
+        image.data[i * 4 + c] = dark[c] + (light[c] - dark[c]) * tone;
+      }
+      image.data[i * 4 + 3] = 255;
+    }
+    shading.putImageData(image, 0, 0);
+  }
 
-  const paintFace = k.tex(S, S, (ctx, w, h, { serif, geometric }) => {
-    const glow = ctx.createRadialGradient(
-      w / 2,
-      h * 0.46,
-      w * 0.06,
-      w / 2,
-      h / 2,
-      w * 0.74,
-    );
-    glow.addColorStop(0, "#23a5b2");
-    glow.addColorStop(0.5, "#0f7888");
-    glow.addColorStop(1, "#052f3d");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-    ctx.globalAlpha = 0.72;
-    ctx.globalCompositeOperation = "overlay";
-    ctx.drawImage(face.height, 0, 0);
-    ctx.globalCompositeOperation = "soft-light";
-    ctx.drawImage(face.height, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "source-over";
+  const paintFace = k.tex(S, S, (ctx, w, _h, { serif, geometric }) => {
+    ctx.drawImage(shade, 0, 0);
     centered(ctx);
     ctx.shadowColor = "rgba(2,44,54,0.8)";
     ctx.shadowOffsetY = 2;
@@ -908,19 +876,24 @@ function eros(k: BottleKit): Built {
     edge,
   );
   const inset = 0.045;
+  // Caras: la Medusa se levanta en geometría, la greca va en las normales.
+  const plate = new THREE.PlaneGeometry(W - inset, H - inset, 128, 128);
+  const position = plate.attributes.position;
+  const uv = plate.attributes.uv;
+  const e = 0.006;
+  for (let i = 0; i < position.count; i += 1) {
+    // Promedio de vecinos: la malla lleva el volumen; el detalle, la normal.
+    const u = uv.getX(i);
+    const v = uv.getY(i);
+    const z =
+      sample(head, u, v) * 2 +
+      sample(head, u - e, v) +
+      sample(head, u + e, v) +
+      sample(head, u, v - e) +
+      sample(head, u, v + e);
+    position.setZ(i, (z / 6) * 0.085);
+  }
   for (const turn of [0, Math.PI]) {
-    // Caras: la Medusa se levanta en geometría, la greca va en las normales.
-    const plate = new THREE.PlaneGeometry(W - inset, H - inset, 72, 72);
-    const position = plate.attributes.position;
-    const uv = plate.attributes.uv;
-    for (let i = 0; i < position.count; i += 1) {
-      const u = uv.getX(i);
-      const v = uv.getY(i);
-      const dx = (u - MX) / 0.245;
-      const dy = (v - (1 - MY)) / 0.21;
-      const mask = Math.max(0, 1 - (dx * dx + dy * dy) ** 2);
-      position.setZ(i, mask * face.sample(u, v) * 0.085);
-    }
     const holder = new THREE.Group();
     holder.rotation.y = turn;
     holder.position.y = H / 2;
@@ -933,35 +906,22 @@ function eros(k: BottleKit): Built {
   cyl(k, group, 0.172, 0.05, gold, neck);
   cyl(k, group, 0.228, 0.41, metal(k, "#0f5f96", 0.2), neck + 0.045);
   cyl(k, group, 0.23, 0.04, gold, neck + 0.455);
-  const crest = relief(
-    k,
-    256,
-    256,
-    5,
-    (ctx, w, h) => {
-      ctx.fillStyle = gray(0.3);
-      ctx.fillRect(0, 0, w, h);
-      ctx.translate(w / 2, h / 2);
-      ctx.scale(0.82, 0.82);
-      medusa(ctx);
-    },
-    1,
-  );
+  const crest = medusa(field(256, 256, 128, 14, 0.235));
   const medallion = surface(
     k,
     group,
-    steps(48),
-    steps(18),
+    steps(96),
+    steps(32),
     (u, v) => {
       const a = u * TAU;
       const r = v * 0.198;
       const x = Math.sin(a) * r;
       const z = Math.cos(a) * r;
-      const bump = crest.sample(0.5 + x / 0.42, 0.5 - z / 0.42);
-      return [x, 0.07 * (1 - v * v) + bump * 0.05 * (1 - v ** 4), z];
+      const bump = sample(crest, 0.5 + x / 0.42, 0.5 - z / 0.42);
+      return [x, 0.066 * (1 - v * v) + bump * 0.045 * (1 - v ** 4), z];
     },
     gold,
-    1.2,
+    "smooth",
   );
   medallion.position.y = neck + 0.488;
   gold.side = THREE.DoubleSide;
@@ -1179,11 +1139,13 @@ function wantedByNight(k: BottleKit): Built {
    */
   const y0 = 1.06;
   const yTop = 1.62;
-  const notch = 0.128;
+  const notch = 0.134;
   const bottom = 1.2;
   const pitch = TAU / 6;
   const rows: [number, number][] = [
-    ...steps(34).map((t): [number, number] => [R, y0 + t * (yTop - 0.05 - y0)]),
+    // Filas apretadas en el fondo redondo; arriba la pared es recta.
+    ...steps(44).map((t): [number, number] => [R, y0 + t * 0.29]),
+    ...steps(6).map((t): [number, number] => [R, 1.36 + t * 0.21]),
     [R - 0.006, yTop - 0.03],
     [R - 0.02, yTop - 0.012],
     [R - 0.045, yTop],
@@ -1195,20 +1157,28 @@ function wantedByNight(k: BottleKit): Built {
   surface(
     k,
     group,
-    steps(270),
+    steps(360),
     rows.map((_, i) => i / (rows.length - 1)),
     (u, v) => {
       const a = u * TAU;
-      const [radius, y] = rows[Math.round(v * (rows.length - 1))];
-      const nearest = Math.round(a / pitch) * pitch;
+      const row = v * (rows.length - 1);
+      const low = Math.min(rows.length - 2, Math.floor(row));
+      const [r0, h0] = rows[low];
+      const [r1, h1] = rows[low + 1];
+      const radius = r0 + (r1 - r0) * (row - low);
+      const y = h0 + (h1 - h0) * (row - low);
+      // Medio paso corrido: al frente queda una recámara, no una cucharada.
+      const nearest = (Math.round(a / pitch - 0.5) + 0.5) * pitch;
       const x = Math.sin(a - nearest) * radius;
       const z = Math.cos(a - nearest) * radius;
       const below = Math.max(0, bottom + notch - y);
-      const cut = notch * notch - below * below;
       // Mínimo suave: el labio de cada cucharada queda redondeado.
-      const scoop = R + 0.016 - Math.sqrt(Math.max(0, cut - x * x));
-      const blend = Math.max(0, 0.03 - Math.abs(z - scoop)) / 0.03;
-      const depth = Math.min(z, scoop) - blend * blend * 0.0075;
+      const inside = Math.max(0, 1 - (x * x + below * below) / notch ** 2);
+      // Hacia el fondo el borde se funde con la pared; arriba queda marcado.
+      const soft = 0.95 + 0.8 * Math.min(1, (below / notch) * 1.5);
+      const scoop = R + 0.004 - notch * inside ** soft;
+      const blend = Math.max(0, 0.034 - Math.abs(z - scoop)) / 0.034;
+      const depth = Math.min(z, scoop) - blend * blend * 0.0085;
       return [
         Math.sin(nearest) * depth + Math.cos(nearest) * x,
         y,
@@ -1216,33 +1186,118 @@ function wantedByNight(k: BottleKit): Built {
       ];
     },
     gun,
-    0.95,
+    "smooth",
   );
 
-  // Recámaras: seis medallas plateadas entre las cucharadas.
-  const medal = (radius: number, x: number, y: number, z: number) => {
+  /**
+   * Medallas: culotes de cartucho plateados que asoman de la cubierta. El
+   * estante se mira casi de canto, así que cada una se recuesta unos grados
+   * hacia el frente para que se lean los anillos y el fulminante.
+   */
+  const engraved = (crest: boolean) =>
+    k.tex(256, 256, (ctx, w, _h, { geometric }) => {
+      const c = w / 2;
+      const ring = (radius: number, width: number, color: string) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.arc(c, c, radius * c, 0, TAU);
+        ctx.stroke();
+      };
+      ctx.fillStyle = "#d9d9dc";
+      ctx.fillRect(0, 0, w, w);
+      ring(0.9, 11, "#1d1c20");
+      centered(ctx);
+      ctx.fillStyle = "#1d1c20";
+      if (crest) {
+        ctx.font = `700 62px ${geometric}`;
+        [..."AZZARO"].forEach((letter, i) => {
+          ctx.save();
+          ctx.translate(c, c);
+          ctx.rotate((i * TAU) / 6);
+          ctx.fillText(letter, 0, -0.6 * c);
+          ctx.restore();
+        });
+        ring(0.3, 9, "#1d1c20");
+        return;
+      }
+      ring(0.67, 5, "#6d6c73");
+      for (let i = 0; i < 44; i += 1) {
+        ctx.save();
+        ctx.translate(c, c);
+        ctx.rotate((i * TAU) / 44);
+        ctx.fillRect(-2.5, -0.81 * c, 5, i % 4 ? 11 : 15);
+        ctx.restore();
+      }
+      ring(0.46, 15, "#1d1c20");
+    });
+  const recess = metal(k, "#2c2b30", 0.35);
+  const medal = (radius: number, face: THREE.Material, primer: number) => {
     const coin = new THREE.Group();
-    coin.position.set(x, y, z);
     group.add(coin);
-    const face: Corner[] = [
-      [0, 0.006],
-      [radius * 0.24, 0.004, 0.004],
-      [radius * 0.34, 0.017, 0.004],
-      [radius * 0.62, 0.012, 0.004],
-      [radius * 0.72, 0.022, 0.004],
-      [radius * 0.94, 0.02, 0.006],
-      [radius, 0.004],
-      [radius, -0.03],
-    ];
-    lathe(k, coin, face.reverse(), silver, 0.012, 0, 40);
+    // Asiento oscuro, canto pulido, cara grabada y fulminante en domo.
+    lathe(
+      k,
+      coin,
+      [
+        [radius + 0.012, -0.08],
+        [radius + 0.012, -0.012],
+        [0, -0.012],
+      ],
+      recess,
+      0,
+      0,
+      40,
+    );
+    lathe(
+      k,
+      coin,
+      [
+        [radius, -0.03],
+        [radius, 0.016, 0.008],
+        [radius * 0.93, 0.018, 0.004],
+        [radius * 0.92, 0.01],
+      ],
+      silver,
+      0,
+      0,
+      48,
+    );
+    const disc = add(
+      k,
+      coin,
+      new THREE.CircleGeometry(radius * 0.93, 48),
+      face,
+      0,
+      0.011,
+    );
+    disc.rotation.x = -Math.PI / 2;
+    lathe(
+      k,
+      coin,
+      [
+        [radius * primer, 0.008],
+        [radius * primer, 0.02, 0.006],
+        [radius * primer * 0.6, 0.028, 0.01],
+        [0, 0.03],
+      ],
+      silver,
+      0,
+      0,
+      32,
+    );
     return coin;
   };
+  const plate = (crest: boolean) =>
+    metal(k, "#ffffff", 0.34, { map: engraved(crest), metalness: 0.5 });
+  const primerFace = plate(false);
   for (let i = 0; i < 6; i += 1) {
-    const a = pitch / 2 + i * pitch;
-    const coin = medal(0.092, Math.sin(a) * 0.352, yTop, Math.cos(a) * 0.352);
-    coin.rotation.set(0.05 * Math.cos(a), 0, -0.05 * Math.sin(a));
+    const a = i * pitch;
+    const coin = medal(0.104, primerFace, 0.36);
+    coin.position.set(Math.sin(a) * 0.349, yTop + 0.04, Math.cos(a) * 0.349);
+    coin.rotation.x = 0.24;
   }
-  // Cilindro central con la medalla del tope y el triángulo de la A.
+  // Cilindro central con la medalla de las seis letras en el tope.
   const capTop = yTop + 0.35;
   lathe(
     k,
@@ -1250,36 +1305,18 @@ function wantedByNight(k: BottleKit): Built {
     [
       [0, 0],
       [0.212, 0],
-      [0.212, 0.33, 0.03],
-      [0.178, 0.35, 0.012],
-      [0.17, 0.335],
-      [0, 0.335],
+      [0.212, 0.33, 0.02],
+      [0.192, 0.34, 0.008],
+      [0, 0.34],
     ],
     gun,
     yTop + 0.02,
   );
-  medal(0.165, 0, capTop, 0);
-  const star = slab(
-    k,
-    group,
-    [
-      [-0.075, -0.045],
-      [0.075, -0.045],
-      [0, 0.085],
-    ],
-    0.014,
-    0.004,
-    gun,
-    [
-      [-0.045, -0.028],
-      [0.045, -0.028],
-      [0, 0.05],
-    ],
-  );
-  star.rotation.x = -Math.PI / 2;
-  star.position.y = capTop + 0.036;
+  const top = medal(0.168, plate(true), 0.24);
+  top.position.set(0, capTop + 0.045, 0);
+  top.rotation.x = 0.2;
 
-  return { group, height: capTop + 0.045 };
+  return { group, height: capTop + 0.08 };
 }
 
 /* ═══════════════════════ 8 · Kenzo Homme Intense ═══════════════════════ */
