@@ -295,6 +295,15 @@
   gap: 0.85rem;
 }
 
+/* En el teléfono las flechas van pegadas al escenario: debajo de la ficha
+   quedaban a más de una pantalla del frasco que mueven. Están primero en el
+   DOM (sin `order`), así el foco y el lector de pantalla siguen lo que se ve. */
+@media (max-width: 699.98px) {
+  .gallery {
+    justify-content: space-between;
+  }
+}
+
 .arrow {
   display: grid;
   place-items: center;
@@ -305,12 +314,13 @@
   transition: border-color var(--duration-fast) var(--ease-page);
 }
 
-.arrow:hover:not(:disabled) {
+.arrow:hover:not([aria-disabled="true"]) {
   border-color: var(--ink-muted);
 }
 
-.arrow:disabled {
+.arrow[aria-disabled="true"] {
   opacity: 0.25;
+  cursor: default;
 }
 
 .arrow svg {
@@ -413,7 +423,16 @@
     align-items: start;
   }
 
+  /* Escritorio: ficha a la izquierda y flechas a la derecha, en la misma
+     fila, aunque la navegación esté antes en el DOM. */
+  .copy {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
   .gallery {
+    grid-column: 2;
+    grid-row: 1;
     padding-top: 0.25rem;
   }
 
