@@ -1,8 +1,12 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { VinylRecord } from "@/lib/vinyl-data";
+import { createStudioEnvironment } from "./studio";
 
 /**
- * Tocadiscos procedural (v1).
+ * Tocadiscos procedural (v2): plinto de cantos redondos, plato torneado con
+ * puntos de estrobo, vinilo con surcos y reflejo en abanico, y brazo tubular
+ * con contrapeso, cápsula y apoyo. Luz de estudio y sombra real.
  *
  * TODO(later): sustituir plinto + brazo por un GLB de Astra/Blender. Conservar
  * este factory (`setRecord`, setPlaying, dispose, paleta CSS, spin/reduced-motion)
@@ -11,7 +15,7 @@ import type { VinylRecord } from "@/lib/vinyl-data";
  */
 
 const ARM_REST_Y = 0.42;
-const ARM_PLAY_Y = -1.05;
+const ARM_PLAY_Y = -0.9;
 const ARM_REST_X = -0.18;
 const ARM_PLAY_X = -0.04;
 const ARM_PIVOT_X = 1.22;
@@ -55,28 +59,58 @@ export function createTurntableScene(
   const loader = new THREE.TextureLoader();
   loader.setCrossOrigin("anonymous");
 
-  const plinthMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
-  const plateMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  const platterMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
-  const vinylSideMat = new THREE.MeshStandardMaterial({ roughness: 0.55 });
-  const vinylTopMat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
-  const vinylBottomMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
-  const armMat = new THREE.MeshStandardMaterial({ roughness: 0.45 });
-  const labelMat = new THREE.MeshBasicMaterial();
+  let environment: THREE.WebGLRenderTarget | undefined;
+
+  const plinthMat = new THREE.MeshStandardMaterial({ roughness: 0.42 });
+  const plateMat = new THREE.MeshStandardMaterial({ roughness: 0.62 });
+  const platterMat = new THREE.MeshStandardMaterial({
+    roughness: 0.26,
+    metalness: 1,
+  });
+  const strobeMat = new THREE.MeshStandardMaterial({
+    roughness: 0.3,
+    metalness: 0.9,
+  });
+  const rubberMat = new THREE.MeshStandardMaterial({ roughness: 0.92 });
+  const vinylSideMat = new THREE.MeshStandardMaterial({ roughness: 0.3 });
+  const vinylTopMat = new THREE.MeshPhysicalMaterial({
+    roughness: 0.34,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.22,
+  });
+  const armMat = new THREE.MeshStandardMaterial({
+    roughness: 0.2,
+    metalness: 1,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({
+    roughness: 0.38,
+    metalness: 0.4,
+  });
+  const labelMat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  const sheenMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const shadowMat = new THREE.ShadowMaterial();
   materials.push(
     plinthMat,
     plateMat,
     platterMat,
+    strobeMat,
+    rubberMat,
     vinylSideMat,
     vinylTopMat,
-    vinylBottomMat,
     armMat,
+    darkMat,
     labelMat,
+    sheenMat,
+    shadowMat,
   );
 
   const grooveCanvas = document.createElement("canvas");
-  grooveCanvas.width = 512;
-  grooveCanvas.height = 512;
+  grooveCanvas.width = 1024;
+  grooveCanvas.height = 1024;
   const grooveTexture = new THREE.CanvasTexture(grooveCanvas);
   grooveTexture.colorSpace = THREE.SRGBColorSpace;
   grooveTexture.anisotropy = 4;
@@ -91,6 +125,24 @@ export function createTurntableScene(
   textures.push(labelTexture);
   labelMat.map = labelTexture;
 
+  /** Textura pintada una sola vez, independiente del tema. */
+  function painted(
+    width: number,
+    height: number,
+    paint: (ctx: CanvasRenderingContext2D) => void,
+  ) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (ctx) paint(ctx);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    textures.push(texture);
+    return texture;
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -100,6 +152,7 @@ export function createTurntableScene(
     materials.forEach((material) => material.dispose());
     textures.forEach((texture) => texture.dispose());
     coverTexture?.dispose();
+    environment?.dispose();
     scene.clear();
     renderer?.dispose();
     renderer?.forceContextLoss();
@@ -125,19 +178,46 @@ export function createTurntableScene(
     material: THREE.Material | THREE.Material[],
   ) {
     geometries.push(geometry);
-    return new THREE.Mesh(geometry, material);
+    const item = new THREE.Mesh(geometry, material);
+    item.castShadow = true;
+    item.receiveShadow = true;
+    return item;
   }
 
   function box(
     w: number,
     h: number,
     d: number,
+    radius: number,
     material: THREE.Material,
     x = 0,
     y = 0,
     z = 0,
   ) {
-    const item = mesh(new THREE.BoxGeometry(w, h, d), material);
+    const item = mesh(new RoundedBoxGeometry(w, h, d, 4, radius), material);
+    item.position.set(x, y, z);
+    return item;
+  }
+
+  /** Pieza torneada: perfil (radio, altura), de abajo hacia arriba. */
+  function turned(
+    profile: readonly (readonly [number, number])[],
+    material: THREE.Material,
+    x = 0,
+    y = 0,
+    z = 0,
+  ) {
+    // Puntos dobles en cada quiebre: el torno no suaviza los cantos.
+    const points = profile.flatMap(([r, h], i) => {
+      const point = new THREE.Vector2(r, h);
+      const next = profile[i + 1];
+      if (!i || !next) return [point];
+      const before = profile[i - 1];
+      const nudge = ([a, b]: readonly [number, number]) =>
+        point.clone().lerp(new THREE.Vector2(a, b), 0.02);
+      return [nudge(before), nudge(next)];
+    });
+    const item = mesh(new THREE.LatheGeometry(points, 96), material);
     item.position.set(x, y, z);
     return item;
   }
@@ -164,7 +244,9 @@ export function createTurntableScene(
       ink: color("--ink"),
       inkSecondary: color("--ink-secondary"),
       inkMuted: color("--ink-muted"),
-      hairline: color("--hairline"),
+      vinyl: color("--vinyl-black"),
+      metal: color("--turntable-metal"),
+      dark: document.documentElement.classList.contains("dark"),
       bodyFont: style.getPropertyValue("--font-body").trim() || "serif",
       displayFont: style.getPropertyValue("--font-display").trim() || "serif",
       period: parseFloat(style.getPropertyValue("--vinyl-period")) || 5,
@@ -174,27 +256,28 @@ export function createTurntableScene(
   let spinPeriod = 5;
 
   function paintGrooves() {
-    const { ink, hairline, paper } = tokens();
+    const { vinyl } = tokens();
     const ctx = grooveCanvas.getContext("2d");
     if (!ctx) return;
     const size = grooveCanvas.width;
     const cx = size / 2;
     const cy = size / 2;
-    ctx.fillStyle = ink;
+    ctx.fillStyle = vinyl;
     ctx.fillRect(0, 0, size, size);
-    ctx.strokeStyle = hairline;
-    ctx.globalAlpha = 0.28;
+    // Surcos con densidad irregular y silencios lisos entre canciones.
+    const gaps = [212, 268, 337, 381, 446];
+    const first = 176;
+    const lastRadius = size / 2 - 16;
     ctx.lineWidth = 1;
-    for (let radius = 48; radius < size / 2 - 8; radius += 3) {
+    for (let radius = first; radius < lastRadius; radius += 2) {
+      if (gaps.some((gap) => Math.abs(gap - radius) < 4)) continue;
+      const wave =
+        0.5 + 0.5 * Math.sin(radius * 0.61) * Math.sin(radius * 0.13);
+      ctx.strokeStyle = `rgba(255,248,236,${(0.035 + wave * 0.075).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 86, 0, Math.PI * 2);
-    ctx.fillStyle = paper;
-    ctx.fill();
     grooveTexture.needsUpdate = true;
   }
 
@@ -250,10 +333,6 @@ export function createTurntableScene(
     ctx.fillStyle = inkMuted;
     ctx.font = `28px ${bodyFont}`;
     ctx.fillText(record.artist, size / 2, size * 0.7, size * 0.72);
-    ctx.fillStyle = ink;
-    ctx.beginPath();
-    ctx.arc(size / 2, size / 2, 14, 0, Math.PI * 2);
-    ctx.fill();
     labelTexture.needsUpdate = true;
     labelMat.map = labelTexture;
     labelMat.needsUpdate = true;
@@ -266,12 +345,19 @@ export function createTurntableScene(
 
   function palette() {
     const t = tokens();
-    plinthMat.color.set(t.inkSecondary);
+    // El mueble es siempre más oscuro que su chapa; en pergamino nocturno la
+    // tinta es hueso, así que ahí el plinto sale del papel.
+    plinthMat.color.set(t.dark ? t.paper : t.inkSecondary);
+    if (t.dark) plinthMat.color.multiplyScalar(0.55);
     plateMat.color.set(t.paperRaised);
-    platterMat.color.set(t.inkMuted);
-    vinylSideMat.color.set(t.ink);
-    vinylBottomMat.color.set(t.ink);
-    armMat.color.set(t.ink);
+    if (t.dark) plateMat.color.multiplyScalar(1.5);
+    platterMat.color.set(t.metal);
+    strobeMat.color.set(t.metal);
+    armMat.color.set(t.metal);
+    rubberMat.color.set(t.vinyl);
+    vinylSideMat.color.set(t.vinyl);
+    darkMat.color.set(t.vinyl);
+    shadowMat.opacity = t.dark ? 0.42 : 0.2;
     spinPeriod = t.period;
     paintGrooves();
   }
@@ -280,55 +366,247 @@ export function createTurntableScene(
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.setClearColor(0, 0);
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.setAttribute("aria-hidden", "true");
     host.insertBefore(renderer.domElement, host.firstChild);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.55));
-    const key = new THREE.DirectionalLight(0xffffff, 1.9);
-    key.position.set(-3.5, 6.5, 5);
+    environment = createStudioEnvironment(renderer);
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.75;
+    scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    const key = new THREE.DirectionalLight(0xffffff, 2.1);
+    key.position.set(-3.2, 6.2, 2.6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.radius = 5;
+    key.shadow.normalBias = 0.02;
+    key.shadow.camera.left = -3;
+    key.shadow.camera.right = 3;
+    key.shadow.camera.top = 2.6;
+    key.shadow.camera.bottom = -2.6;
+    key.shadow.camera.far = 14;
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.45);
-    fill.position.set(4, 2.5, -2);
-    scene.add(fill);
 
     const deck = new THREE.Group();
-    deck.add(box(3.7, 0.18, 2.55, plinthMat, 0, 0, 0));
-    deck.add(box(3.42, 0.03, 2.28, plateMat, 0, 0.1, 0));
+    deck.add(box(3.7, 0.22, 2.55, 0.05, plinthMat, 0, -0.02, 0));
+    deck.add(box(3.46, 0.05, 2.31, 0.02, plateMat, 0, 0.09, 0));
     for (const [x, z] of [
-      [-1.55, -0.95],
-      [1.55, -0.95],
-      [-1.55, 0.95],
-      [1.55, 0.95],
+      [-1.5, -0.95],
+      [1.5, -0.95],
+      [-1.5, 0.95],
+      [1.5, 0.95],
     ] as const) {
-      deck.add(box(0.16, 0.06, 0.16, plinthMat, x, -0.12, z));
+      deck.add(
+        turned(
+          [
+            [0, 0],
+            [0.13, 0],
+            [0.15, 0.03],
+            [0.12, 0.07],
+            [0, 0.07],
+          ],
+          darkMat,
+          x,
+          -0.19,
+          z,
+        ),
+      );
     }
-    const platter = cylinder(1.14, 1.14, 0.05, platterMat, 64);
-    platter.position.set(-0.52, 0.145, 0.08);
-    deck.add(platter);
-    const mat = cylinder(1.08, 1.08, 0.012, plateMat, 64);
-    mat.position.set(-0.52, 0.176, 0.08);
-    deck.add(mat);
+    const floor = mesh(new THREE.PlaneGeometry(9, 7), shadowMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.19;
+    floor.castShadow = false;
+    scene.add(floor);
 
-    const vinyl = cylinder(
-      1.05,
-      1.05,
-      0.035,
-      [vinylSideMat, vinylTopMat, vinylBottomMat],
-      64,
+    // Plato torneado: falda con puntos de estrobo y goma encima.
+    const dots = painted(1024, 32, (ctx) => {
+      ctx.fillStyle = "#6f6a62";
+      ctx.fillRect(0, 0, 1024, 32);
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 64; i += 1) ctx.fillRect(i * 16 + 3, 8, 9, 16);
+    });
+    dots.wrapS = THREE.RepeatWrapping;
+    dots.repeat.set(3, 1);
+    strobeMat.map = dots;
+    deck.add(
+      turned(
+        [
+          [1.02, 0],
+          [1.12, 0.008],
+          [1.14, 0.02],
+          [1.14, 0.055],
+          [1.125, 0.072],
+          [0, 0.074],
+        ],
+        platterMat,
+        PLATTER_X,
+        0.112,
+        PLATTER_Z,
+      ),
     );
-    const label = mesh(new THREE.CircleGeometry(0.34, 48), labelMat);
-    label.rotation.x = -Math.PI / 2;
-    label.position.y = 0.02;
-    const spindle = cylinder(0.018, 0.018, 0.07, armMat, 16);
-    spindle.position.y = 0.04;
-    recordGroup.add(vinyl, label, spindle);
-    recordGroup.position.set(-0.52, 0.2, 0.08);
-    deck.add(recordGroup);
+    const strobe = mesh(
+      new THREE.CylinderGeometry(1.142, 1.142, 0.03, 96, 1, true),
+      strobeMat,
+    );
+    strobe.position.set(PLATTER_X, 0.15, PLATTER_Z);
+    const slip = cylinder(1.09, 1.09, 0.012, rubberMat, 96);
+    slip.position.set(PLATTER_X, 0.188, PLATTER_Z);
 
-    const pivot = box(0.22, 0.16, 0.22, armMat, 0, 0, 0);
-    const arm = box(0.045, 0.035, 1.55, armMat, 0, 0.04, 0.72);
-    const head = box(0.08, 0.03, 0.16, armMat, 0, 0.01, 1.48);
-    armGroup.add(pivot, arm, head);
+    // Vinilo: canto levantado, cara con surcos y zona muerta lisa.
+    const vinyl = turned(
+      [
+        [0, -0.012],
+        [1.035, -0.012],
+        [VINYL_RADIUS, -0.004],
+        [VINYL_RADIUS, 0.01],
+        [1.035, 0.017],
+        [1.02, 0.0145],
+      ],
+      vinylSideMat,
+    );
+    const faceDisc = mesh(new THREE.CircleGeometry(1.03, 128), vinylTopMat);
+    faceDisc.rotation.x = -Math.PI / 2;
+    faceDisc.position.y = 0.0155;
+    const label = mesh(new THREE.CircleGeometry(0.34, 64), labelMat);
+    label.rotation.x = -Math.PI / 2;
+    label.position.y = 0.0185;
+    recordGroup.add(vinyl, faceDisc, label);
+    recordGroup.position.set(PLATTER_X, 0.206, PLATTER_Z);
+
+    // Reflejo en abanico: lo fija la luz, por eso no gira con el disco.
+    const fan = painted(512, 512, (ctx) => {
+      if (typeof ctx.createConicGradient !== "function") return;
+      const cone = ctx.createConicGradient(-0.5, 256, 256);
+      const lobes = [
+        [0, 0],
+        [0.16, 0.34],
+        [0.24, 0.07],
+        [0.42, 0],
+        [0.52, 0.04],
+        [0.66, 0.24],
+        [0.74, 0.05],
+        [0.9, 0],
+        [1, 0],
+      ];
+      for (const [at, level] of lobes) {
+        cone.addColorStop(at, `rgba(255,250,240,${level})`);
+      }
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.arc(256, 256, 250, 0, Math.PI * 2);
+      ctx.arc(256, 256, 87, 0, Math.PI * 2, true);
+      ctx.fill();
+    });
+    sheenMat.map = fan;
+    const sheen = mesh(new THREE.CircleGeometry(1.03, 96), sheenMat);
+    sheen.rotation.x = -Math.PI / 2;
+    sheen.position.set(PLATTER_X, 0.2235, PLATTER_Z);
+    sheen.castShadow = false;
+    sheen.receiveShadow = false;
+    const spindle = turned(
+      [
+        [0.02, 0],
+        [0.02, 0.045],
+        [0.012, 0.06],
+        [0, 0.062],
+      ],
+      armMat,
+      PLATTER_X,
+      0.222,
+      PLATTER_Z,
+    );
+    deck.add(strobe, slip, recordGroup, sheen, spindle);
+
+    // Botón de arranque y control de velocidad, del lado del brazo.
+    deck.add(
+      turned(
+        [
+          [0, 0],
+          [0.12, 0],
+          [0.12, 0.022],
+          [0.105, 0.032],
+          [0, 0.03],
+        ],
+        armMat,
+        -1.52,
+        0.114,
+        0.93,
+      ),
+    );
+    deck.add(box(0.1, 0.012, 0.66, 0.005, darkMat, 1.54, 0.116, 0.68));
+    deck.add(box(0.13, 0.04, 0.075, 0.012, armMat, 1.54, 0.134, 0.78));
+
+    // Base del brazo, fija al mueble.
+    deck.add(
+      turned(
+        [
+          [0, 0],
+          [0.27, 0],
+          [0.27, 0.03],
+          [0.25, 0.045],
+          [0.13, 0.05],
+          [0.12, 0.13],
+          [0, 0.13],
+        ],
+        armMat,
+        ARM_PIVOT_X,
+        0.114,
+        ARM_PIVOT_Z,
+      ),
+    );
+    // Horquilla donde descansa el tubo cuando no suena.
+    const restX = ARM_PIVOT_X + Math.sin(ARM_REST_Y) * 0.86;
+    const restZ = ARM_PIVOT_Z + Math.cos(ARM_REST_Y) * 0.86;
+    const post = cylinder(0.022, 0.028, 0.29, armMat, 20);
+    post.position.set(restX, 0.255, restZ);
+    const cradle = box(0.13, 0.024, 0.05, 0.01, darkMat, restX, 0.405, restZ);
+    cradle.rotation.y = ARM_REST_Y;
+    deck.add(post, cradle);
+
+    // Brazo: cardán, tubo en S, portacápsula, púa y contrapeso.
+    const gimbal = cylinder(0.105, 0.105, 0.13, darkMat, 40);
+    const crown = cylinder(0.075, 0.09, 0.03, armMat, 40);
+    crown.position.y = 0.078;
+    const tube = mesh(
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(
+          [
+            [0, 0.025, -0.28],
+            [0, 0.025, 0.2],
+            [0.018, 0.025, 0.62],
+            [0.03, 0.022, 0.98],
+            [0.004, 0.016, 1.24],
+            [-0.012, 0.012, 1.36],
+          ].map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+        ),
+        64,
+        0.02,
+        16,
+      ),
+      armMat,
+    );
+    const head = new THREE.Group();
+    head.position.set(-0.014, 0, 1.36);
+    head.rotation.y = -0.34;
+    head.add(
+      cylinder(0.026, 0.026, 0.05, armMat, 20).rotateX(Math.PI / 2),
+      box(0.115, 0.022, 0.23, 0.008, darkMat, 0, 0.006, 0.12),
+      box(0.075, 0.062, 0.12, 0.01, darkMat, 0, -0.034, 0.13),
+      box(0.012, 0.01, 0.12, 0.004, armMat, 0.08, 0.008, 0.16),
+    );
+    const stylus = mesh(new THREE.ConeGeometry(0.01, 0.04, 12), armMat);
+    stylus.rotation.x = Math.PI;
+    stylus.position.set(0, -0.08, 0.16);
+    head.add(stylus);
+    const weight = cylinder(0.092, 0.092, 0.17, armMat, 48);
+    weight.rotation.x = Math.PI / 2;
+    weight.position.set(0, 0.025, -0.3);
+    const dial = cylinder(0.094, 0.094, 0.03, darkMat, 48);
+    dial.rotation.x = Math.PI / 2;
+    dial.position.set(0, 0.025, -0.2);
+    armGroup.add(gimbal, crown, tube, head, weight, dial);
     armGroup.position.set(ARM_PIVOT_X, ARM_PIVOT_Y, ARM_PIVOT_Z);
     armGroup.rotation.y = ARM_REST_Y;
     armGroup.rotation.x = ARM_REST_X;
@@ -445,13 +723,19 @@ export function createTurntableScene(
       }
       applyArm(dt);
       draw();
+      // Con reduced-motion no gira nada: un frame alcanza hasta el próximo cambio.
+      if (motion.matches && !dragging) {
+        lastTime = 0;
+        return;
+      }
       frame = requestAnimationFrame(loop);
     }
 
     function syncLoop() {
       cancelAnimationFrame(frame);
       lastTime = 0;
-      applyArm(1);
+      // A la vista, el brazo llega solo con su propia curva.
+      applyArm(visible && !document.hidden ? 0 : 1);
       draw();
       if (!disposed && visible && !document.hidden) {
         frame = requestAnimationFrame(loop);
@@ -462,6 +746,7 @@ export function createTurntableScene(
       if (disposed) return;
       dragging = false;
       poseTargets(false);
+      syncLoop();
       const generation = ++coverGeneration;
       paintTypography(record);
       draw();
@@ -559,17 +844,13 @@ export function createTurntableScene(
       const onRecord = headOverVinyl(armY);
       dragging = false;
       poseTargets(onRecord);
-      armY = armYTarget;
-      armX = armXTarget;
-      applyArm(1);
-      draw();
+      syncLoop();
       return onRecord;
     }
 
     palette();
-    setRecord(initial);
     resize();
-    syncLoop();
+    setRecord(initial);
 
     return { setRecord, setPlaying, beginDrag, dragTo, endDrag, dispose };
   } catch {

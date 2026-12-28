@@ -232,6 +232,17 @@ temas porque un documento de icono externo no hereda las variables de la página
 
 Los tokens `ink-muted` mantienen contraste AA para texto pequeño en ambos temas.
 
+### Materiales de objeto 3D
+
+Los objetos (libros, tocadiscos, frascos) tienen tokens propios, separados del
+cromo: `--object-shadow` (sombra de apoyo), `--object-page` y
+`--object-page-line` (canto de hojas), `--vinyl-black` y `--turntable-metal`.
+El vinilo es negro en ambos temas y la sombra de apoyo es siempre oscura: no
+siguen a la tinta, que en pergamino nocturno es hueso. Luces, sombras y brillos
+pertenecen al objeto; las prohibiciones de sombra y gradiente siguen vigentes
+para la interfaz. Los colores de cada frasco copian el producto real y viven en
+`components/perfumes/bottles.ts`.
+
 ### Biblioteca: carrusel y filmstrip
 
 El estante ocupa el ancho de la página (a sangre bajo el header). La navegación
@@ -246,7 +257,8 @@ procedurales, sello tipográfico (o portada iTunes si hay CORS) y plinto/brazo
 simples; paleta papel/tinta. Gira con `--vinyl-period` solo a la vista y sin
 reduced-motion. El brazo se arrastra al disco para el preview (toque en
 móvil; el botón HTML es el control accesible). El índice HTML es el equivalente
-accesible; sin JS se ven todas las fichas. TODO posterior: swap de plinto/brazo
+accesible; sin JS se ven todas las fichas. El brazo es tubular, con contrapeso, cápsula y
+horquilla de apoyo; la luz sale de `components/three/studio.ts`. TODO posterior: swap de plinto/brazo
 a GLB (Astra), conservando el disco procedural.
 
 El índice de Vinilo es un cajón acumulativo de fundas iguales; la canción actual

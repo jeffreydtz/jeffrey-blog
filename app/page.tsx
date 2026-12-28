@@ -26,7 +26,7 @@ export default async function HomePage() {
   return (
     <div className="mx-auto w-full max-w-page px-lg">
       <section className="py-2xl sm:py-3xl">
-        <div className="relative overflow-hidden">
+        <div className="relative">
           <AmbientRing />
           <div className="relative z-10">
             <h1 className="label">{ui.home.latest}</h1>

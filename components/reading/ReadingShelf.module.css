@@ -9,8 +9,8 @@
   --rs-gutter: clamp(1.25rem, 3.5vw, 3.5rem);
   --book-w: clamp(9.25rem, 38vw, 13.5rem);
   --book-h: calc(var(--book-w) * 1.52);
-  --depth: 1.15rem;
-  --turn: -26deg;
+  --depth: 2rem;
+  --turn: -30deg;
   color: var(--rs-ink);
   background: var(--rs-bg);
   width: 100%;
@@ -22,14 +22,13 @@
   margin: 0;
 }
 
-.archive button,
-.archive a {
+.archive :where(button, a) {
   font: inherit;
   color: inherit;
   -webkit-tap-highlight-color: transparent;
 }
 
-.archive button {
+.archive :where(button) {
   cursor: pointer;
   appearance: none;
   background: none;
@@ -37,11 +36,11 @@
   padding: 0;
 }
 
-.archive button:disabled {
+.archive :where(button):disabled {
   cursor: default;
 }
 
-.archive a {
+.archive :where(a) {
   text-decoration: none;
 }
 
@@ -75,6 +74,7 @@
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .meta:hover {
@@ -107,15 +107,17 @@
   scrollbar-width: none;
   overscroll-behavior-x: contain;
   cursor: grab;
-  touch-action: pan-x;
+  touch-action: pan-x pan-y;
 }
 
 .rail::-webkit-scrollbar {
   display: none;
 }
 
-.rail:active {
+/* Durante el arrastre con mouse el snap pelearía con cada scrollLeft. */
+.rail[data-dragging="true"] {
   cursor: grabbing;
+  scroll-snap-type: none;
 }
 
 .slide {
@@ -128,10 +130,20 @@
 }
 
 .pick {
+  position: relative;
   display: block;
   width: var(--book-w);
   height: var(--book-h);
   perspective: inherit;
+}
+
+/* Sombra de apoyo: el libro está parado en el estante, no flota. */
+.pick::before {
+  content: "";
+  position: absolute;
+  inset: auto -12% -1.35rem -4%;
+  height: 2.4rem;
+  background: radial-gradient(closest-side, var(--object-shadow), transparent);
 }
 
 .volume {
@@ -139,20 +151,23 @@
   height: var(--book-h);
   position: relative;
   transform-style: preserve-3d;
-  transform-origin: center center;
-  transform: rotateY(calc(var(--turn) + (var(--offset) * 14deg))) rotateX(4deg)
+  transform-origin: center bottom;
+  transform: rotateX(-6deg)
+    rotateY(clamp(-52deg, calc(var(--turn) + (var(--offset) * 15deg)), 42deg))
     translateZ(calc(abs(var(--offset)) * -1.6rem))
     scale(calc(1 - min(0.22, abs(var(--offset)) * 0.08)));
   transition: transform 420ms var(--ease-page);
 }
 
 .volume[data-active="true"] {
-  transform: rotateY(var(--turn)) rotateX(3deg) translateZ(1.1rem) scale(1);
+  transform: rotateX(-6deg) rotateY(var(--turn)) translateZ(1.1rem) scale(1);
 }
 
 .cover,
+.back,
 .spine,
-.pages {
+.pages,
+.top {
   position: absolute;
   top: 0;
   height: 100%;
@@ -163,10 +178,36 @@
   inset: 0;
   overflow: hidden;
   background: var(--paper-raised);
+  border-radius: 1px 2px 2px 1px;
   transform: translateZ(calc(var(--depth) / 2));
-  box-shadow:
-    0.2rem 0.45rem 0.9rem color-mix(in srgb, var(--ink) 22%, transparent),
-    0.55rem 1rem 1.8rem color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+/* Luz sobre la tapa: canaleta de la bisagra, brillo rasante y canto. */
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    96deg,
+    rgb(255 255 255 / 0.2) 0,
+    rgb(0 0 0 / 0.05) 2%,
+    rgb(0 0 0 / 0.24) 4.4%,
+    rgb(255 255 255 / 0.2) 6.4%,
+    transparent 11%,
+    rgb(255 255 255 / 0.1) 46%,
+    transparent 64%,
+    rgb(0 0 0 / 0.14) 100%
+  );
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.22);
+  pointer-events: none;
+}
+
+/* Contratapa: asoma detrás del bloque de hojas. */
+.back {
+  inset: 0;
+  backface-visibility: visible;
+  background: color-mix(in srgb, var(--vinyl-black) 82%, var(--object-page));
+  transform: translateZ(calc(var(--depth) / -2));
 }
 
 .art,
@@ -205,14 +246,17 @@
   left: 0;
   transform-origin: left center;
   transform: rotateY(-90deg) translateX(calc(var(--depth) / -2));
+  /* Lomo redondeado: la luz cae al medio y se apaga hacia las bisagras. */
   background:
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--ink) 16%, transparent),
-      transparent 18%
+      rgb(0 0 0 / 0.42),
+      rgb(255 255 255 / 0.16) 34%,
+      transparent 58%,
+      rgb(0 0 0 / 0.38)
     ),
-    color-mix(in srgb, var(--ink) 78%, var(--paper));
-  color: var(--paper);
+    color-mix(in srgb, var(--vinyl-black) 78%, var(--object-page));
+  color: var(--object-page);
   overflow: hidden;
 }
 
@@ -233,16 +277,40 @@
 .pages {
   width: var(--depth);
   right: 0;
-  top: 3px;
-  height: calc(100% - 6px);
+  top: 0.25rem;
+  height: calc(100% - 0.5rem);
   transform-origin: right center;
-  transform: rotateY(90deg) translateX(calc(var(--depth) / 2));
-  background: repeating-linear-gradient(
-    90deg,
-    var(--paper) 0 1px,
-    color-mix(in srgb, var(--ink) 14%, var(--paper)) 1px 2px
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  /* Hundido 0.25rem: las tapas duras sobresalen del bloque de hojas. */
+  transform: rotateY(90deg) translateX(calc(var(--depth) / 2))
+    translateZ(-0.25rem);
+  background:
+    linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.34),
+      transparent 16% 84%,
+      rgb(0 0 0 / 0.4)
+    ),
+    repeating-linear-gradient(
+      90deg,
+      var(--object-page) 0 1.5px,
+      var(--object-page-line) 1.5px 2.25px
+    );
+}
+
+/* Corte superior del bloque. */
+.top {
+  left: 0;
+  top: 0.25rem;
+  width: calc(100% - 0.25rem);
+  height: var(--depth);
+  transform-origin: center top;
+  transform: rotateX(90deg) translateY(calc(var(--depth) / -2));
+  background:
+    linear-gradient(rgb(0 0 0 / 0.32), transparent 18% 82%, rgb(0 0 0 / 0.3)),
+    repeating-linear-gradient(
+      var(--object-page) 0 1.5px,
+      var(--object-page-line) 1.5px 2.25px
+    );
 }
 
 .copy {
@@ -352,7 +420,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  min-height: 2.25rem;
+  min-height: var(--control-target);
   padding: 0.35rem 0.95rem;
   border: 1px solid var(--rs-rule);
   border-radius: 999px;
@@ -378,8 +446,8 @@
 .arrow {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--control-target);
+  height: var(--control-target);
   border: 1px solid var(--rs-rule);
   border-radius: 50%;
   color: var(--rs-ink);
@@ -505,8 +573,8 @@
 .notesClose {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--control-target);
+  height: var(--control-target);
   border: 1px solid var(--rs-rule);
   border-radius: 50%;
   font-size: 1.25rem;
@@ -579,7 +647,7 @@
 
   .volume,
   .volume[data-active="true"] {
-    transform: rotateY(-18deg) rotateX(2deg);
+    transform: rotateX(-6deg) rotateY(var(--turn));
   }
 }
 
