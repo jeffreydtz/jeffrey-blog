@@ -17,6 +17,7 @@ export const ui = {
     archive: "Archivo",
     cabinet: "Gabinete",
     vinyl: "Vinilo",
+    perfumes: "Perfumes",
     about: "Acerca de",
     colophon: "Colofón",
   },
@@ -30,6 +31,8 @@ export const ui = {
     cabinetDescription:
       "Curaduría a mano: lo que estoy mirando y lo que recomiendo leer.",
     vinylDescription: "Un tocadiscos y el cajón de canciones que voy sumando.",
+    perfumesDescription:
+      "Mi estante de perfumes: diez frascos en 3D para recorrer uno por uno.",
   },
   notFound: {
     title: "Esta página no está.",
@@ -136,6 +139,35 @@ export const ui = {
     findSpotify: "Buscar en Spotify",
     appleCredit: "Fragmento cortesía de iTunes.",
     empty: "No hay discos en el cajón todavía.",
+  },
+  perfumes: {
+    title: "Perfumes",
+    intro:
+      "Los frascos que tengo en el estante, modelados uno por uno. Deslizá para recorrerlos.",
+    shelf: "Mi estante",
+    bottles: "frascos",
+    browse: "Recorrer el estante de perfumes",
+    selected: "Perfume seleccionado",
+    instructions:
+      "Arrastrá o deslizá el estante, usá las flechas del teclado o elegí un frasco del índice.",
+    fallback:
+      "No se pudo dibujar el estante en 3D. Los perfumes se recorren igual en el índice.",
+    house: "Casa",
+    concentration: "Concentración",
+    year: "Año",
+    bottle: "El frasco",
+    family: "Familia olfativa",
+    accords: "Acordes principales",
+    notes: "Pirámide de notas",
+    top: "Salida",
+    heart: "Corazón",
+    base: "Fondo",
+    source: "Fuente",
+    sourceLabel: "Ver la ficha en Fragrantica (se abre en otra pestaña)",
+    index: "Índice",
+    choose: "Elegir un perfume",
+    previous: "Perfume anterior",
+    next: "Perfume siguiente",
   },
   reactions: {
     label: "¿Te quedó algo?",

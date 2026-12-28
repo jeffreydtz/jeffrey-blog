@@ -105,7 +105,7 @@ function Volume({
   offset: number;
   index: number;
 }) {
-  const depth = 0.82 + (index % 5) * 0.14;
+  const depth = 1.6 + ((index * 3) % 5) * 0.24;
   return (
     <div
       className={styles.volume}
@@ -117,6 +117,7 @@ function Volume({
         } as CSSProperties
       }
     >
+      <div className={styles.back} aria-hidden="true" />
       <div className={styles.spine} aria-hidden="true">
         <span>{book.title}</span>
       </div>
@@ -128,6 +129,7 @@ function Volume({
         />
       </div>
       <div className={styles.pages} aria-hidden="true" />
+      <div className={styles.top} aria-hidden="true" />
     </div>
   );
 }
@@ -145,6 +147,9 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
     moved: boolean;
   } | null>(null);
   const skipClick = useRef(false);
+  // Destino de un desplazamiento programado: mientras viaja, los libros que
+  // pasan por el centro no cambian la ficha.
+  const heading = useRef<number | null>(null);
   const [selected, setSelected] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -174,8 +179,30 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
         nearest = index;
       }
     }
+    if (heading.current !== null) {
+      if (nearest !== heading.current) return;
+      heading.current = null;
+    }
     setSelected(nearest);
   }, []);
+
+  /** Centra un hijo moviendo sólo su contenedor, nunca la página. */
+  const center = useCallback(
+    (box: HTMLElement | null, index: number) => {
+      const item = box?.children[index];
+      if (!box || !(item instanceof HTMLElement)) return;
+      const from = box.getBoundingClientRect();
+      const to = item.getBoundingClientRect();
+      box.scrollTo({
+        left:
+          box.scrollLeft +
+          (to.left + to.width / 2) -
+          (from.left + from.width / 2),
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+    },
+    [reduceMotion],
+  );
 
   useEffect(() => {
     const rail = railRef.current;
@@ -185,7 +212,12 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
       syncFromRail();
     };
     const onWheel = (event: WheelEvent) => {
+      heading.current = null;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      // En los extremos la rueda vuelve a ser de la página.
+      const end = rail.scrollWidth - rail.clientWidth;
+      if (event.deltaY < 0 ? rail.scrollLeft <= 1 : rail.scrollLeft >= end - 1)
+        return;
       rail.scrollLeft += event.deltaY;
       event.preventDefault();
     };
@@ -198,30 +230,17 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
   }, [syncFromRail]);
 
   useEffect(() => {
-    const item = stripRef.current?.children[selected];
-    if (item instanceof HTMLElement) {
-      item.scrollIntoView({
-        inline: "center",
-        block: "nearest",
-        behavior: reduceMotion ? "auto" : "smooth",
-      });
-    }
-  }, [selected, reduceMotion]);
+    center(stripRef.current, selected);
+  }, [selected, center]);
 
   const goTo = useCallback(
     (index: number) => {
       const next = clamp(index, books.length);
       setSelected(next);
-      const slide = railRef.current?.children[next];
-      if (slide instanceof HTMLElement) {
-        slide.scrollIntoView({
-          inline: "center",
-          block: "nearest",
-          behavior: reduceMotion ? "auto" : "smooth",
-        });
-      }
+      heading.current = next;
+      center(railRef.current, next);
     },
-    [books.length, reduceMotion],
+    [books.length, center],
   );
 
   function onRailKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -241,7 +260,10 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
+    heading.current = null;
+    skipClick.current = false;
+    // El dedo ya desplaza el estante de forma nativa; esto es para el mouse.
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
     const rail = railRef.current;
     if (!rail) return;
     drag.current = {
@@ -250,7 +272,6 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
       origin: rail.scrollLeft,
       moved: false,
     };
-    rail.setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -258,7 +279,12 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
     const rail = railRef.current;
     if (!state || state.id !== event.pointerId || !rail) return;
     const delta = event.clientX - state.x;
-    if (Math.abs(delta) > 6) state.moved = true;
+    if (!state.moved && Math.abs(delta) > 6) {
+      state.moved = true;
+      // Se captura recién acá: capturar al apretar se comía el click del libro.
+      rail.setPointerCapture(event.pointerId);
+      rail.dataset.dragging = "true";
+    }
     if (state.moved) rail.scrollLeft = state.origin - delta;
   }
 
@@ -269,6 +295,7 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
     if (state.moved) {
       skipClick.current = true;
       syncFromRail();
+      railRef.current?.removeAttribute("data-dragging");
     }
   }
 
@@ -335,6 +362,7 @@ export function ReadingShelf({ books, shelfUrl }: ReadingShelfProps) {
               <button
                 type="button"
                 className={styles.pick}
+                tabIndex={-1}
                 aria-label={`${book.title}, ${book.author}`}
                 onClick={() => {
                   if (skipClick.current) {

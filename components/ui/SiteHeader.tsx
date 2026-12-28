@@ -13,6 +13,7 @@ export async function SiteHeader() {
     { href: "/archivo", label: ui.nav.archive },
     { href: "/gabinete", label: ui.nav.cabinet },
     { href: "/vinyl", label: ui.nav.vinyl },
+    { href: "/perfumes", label: ui.nav.perfumes },
     { href: "/acerca", label: ui.nav.about },
     { href: "/colofon", label: ui.nav.colophon },
   ] as const;

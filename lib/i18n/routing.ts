@@ -35,7 +35,7 @@ export function isPublicPath(path: string): boolean {
   const pathname = path.split(/[?#]/)[0];
   return (
     pathname === "/" ||
-    /^\/(archivo|gabinete|vinyl|acerca|colofon)\/?$/.test(pathname) ||
+    /^\/(archivo|gabinete|vinyl|perfumes|acerca|colofon)\/?$/.test(pathname) ||
     /^\/posts\/[^/.]+\/?$/.test(pathname)
   );
 }

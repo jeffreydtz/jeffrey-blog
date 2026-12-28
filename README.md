@@ -122,6 +122,7 @@ jeffrey-blog/
 │   ├── archivo/                # archivo por año/tag
 │   ├── gabinete/               # curaduría: qué miro (vlogs YT) y qué leo
 │   ├── vinyl/                  # tocadiscos (Three.js, lazy)
+│   ├── perfumes/               # estante de frascos 3D (Three.js, lazy)
 │   ├── acerca/  colofon/       # páginas fijas
 │   ├── lab/                    # playground (solo dev)
 │   ├── api/reactions/          # contador de reacciones (Supabase)
@@ -204,6 +205,17 @@ En `lib/now.ts` se puede añadir `spotifyUrl` / `spotifyTrackUrl` al tema de Aho
 El tema de **Ahora** (`lib/now.ts`) se antepone siempre como primer disco. Si el cajón ya tiene el mismo título y artista, no se duplica.
 
 Hay un TODO en `components/three/TurntableScene.ts` para, más adelante, cambiar plinto y brazo por un GLB de Astra/Blender sin tocar la página.
+
+## Perfumes
+
+`/perfumes` es el estante de frascos: un carrusel WebGL (Three.js, sin React Three Fiber) con diez frascos **procedurales** — geometría, materiales y etiquetas pintadas en canvas; no hay GLB ni imágenes externas. Se recorre arrastrando o deslizando, con las flechas (teclado o botones), tocando un frasco vecino o desde el índice; `/perfumes#khamrah` abre directo en un frasco.
+
+- `lib/perfumes-data.ts` — la lista (su orden es el del carrusel) y la línea bilingüe de cada frasco.
+- `components/perfumes/bottle-kit.ts` — geometría (torneado, losa, superficie), materiales de estudio (vidrio que refracta, líquido teñido, laca) y relieves por mapa de alturas.
+- `components/three/studio.ts` — cajas de luz procedurales, compartidas con el tocadiscos.
+- `components/perfumes/bottles.ts` — un constructor por frasco, con el mismo `id`. Sumar un perfume = agregarlo a la lista y modelar su frasco ahí.
+- `components/perfumes/PerfumeScene.ts` — escena, cámara, paleta desde los tokens CSS y bucle de render: pixel ratio acotado, pausa fuera de pantalla o con la pestaña oculta, y sin animación continua con `prefers-reduced-motion`.
+- Si WebGL no está disponible, queda la ficha y el índice de texto, que funcionan igual.
 
 ## Sonido de página
 

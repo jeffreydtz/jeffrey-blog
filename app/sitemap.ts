@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/archivo",
     "/gabinete",
     "/vinyl",
+    "/perfumes",
     "/acerca",
     "/colofon",
   ];

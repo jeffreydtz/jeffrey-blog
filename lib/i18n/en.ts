@@ -12,6 +12,7 @@ export const en = {
     archive: "Archive",
     cabinet: "Cabinet",
     vinyl: "Vinyl",
+    perfumes: "Fragrances",
     about: "About",
     colophon: "Colophon",
   },
@@ -25,6 +26,8 @@ export const en = {
     cabinetDescription:
       "Chosen by hand: what I'm watching and what I recommend reading.",
     vinylDescription: "A turntable and a crate of songs I keep adding to.",
+    perfumesDescription:
+      "My fragrance shelf: ten bottles in 3D to browse one by one.",
   },
   notFound: {
     title: "This page isn't here.",
@@ -131,6 +134,35 @@ export const en = {
     findSpotify: "Find on Spotify",
     appleCredit: "Preview courtesy of iTunes.",
     empty: "No records in the crate yet.",
+  },
+  perfumes: {
+    title: "Fragrances",
+    intro:
+      "The bottles on my shelf, modelled one by one. Swipe to browse them.",
+    shelf: "My shelf",
+    bottles: "bottles",
+    browse: "Browse the fragrance shelf",
+    selected: "Selected fragrance",
+    instructions:
+      "Drag or swipe the shelf, use the arrow keys, or pick a bottle from the index.",
+    fallback:
+      "The 3D shelf couldn't be drawn. You can still browse the fragrances in the index.",
+    house: "House",
+    concentration: "Concentration",
+    year: "Year",
+    bottle: "The bottle",
+    family: "Olfactory family",
+    accords: "Main accords",
+    notes: "Note pyramid",
+    top: "Top",
+    heart: "Heart",
+    base: "Base",
+    source: "Source",
+    sourceLabel: "See the Fragrantica page (opens in a new tab)",
+    index: "Index",
+    choose: "Choose a fragrance",
+    previous: "Previous fragrance",
+    next: "Next fragrance",
   },
   reactions: {
     label: "Did something stay with you?",

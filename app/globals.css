@@ -40,6 +40,15 @@
      ÚNICA sombra permitida en el sitio (DESIGN.md, principio 3). */
   --roll-shadow: color-mix(in srgb, var(--ink) 14%, transparent);
 
+  /* Objetos 3D (libros, tocadiscos, frascos): materiales, no cromo de UI.
+     El vinilo es negro en los dos temas; la sombra de apoyo es oscuridad y
+     nunca sigue a la tinta (en pergamino nocturno la tinta es hueso). */
+  --object-shadow: color-mix(in srgb, #1a1815 34%, transparent);
+  --object-page: #efe7d6;
+  --object-page-line: #cdc1a9;
+  --vinyl-black: #171513;
+  --turntable-metal: #d6d1c7;
+
   color-scheme: light;
 }
 
@@ -62,6 +71,9 @@
      con un brillo tenue (la curva del cilindro que toma luz), no con negro
      sobre negro. Mismo token, menor intensidad. */
   --roll-shadow: color-mix(in srgb, var(--ink) 9%, transparent);
+  --object-shadow: color-mix(in srgb, #0d0a07 62%, transparent);
+  --object-page: #d9cfba;
+  --object-page-line: #a99d85;
 
   color-scheme: dark;
 }
@@ -657,7 +669,7 @@
   width: 100%;
   height: 100%;
   border-radius: var(--round-disc);
-  background: var(--color-ink);
+  background: var(--vinyl-black);
   border: var(--line-width) solid var(--color-ink-secondary);
   animation: vinyl-turn var(--vinyl-period) linear infinite;
   animation-play-state: paused;
@@ -667,7 +679,7 @@
   content: "";
   position: absolute;
   inset: 12%;
-  border: var(--line-width) solid var(--color-paper);
+  border: var(--line-width) solid var(--turntable-metal);
   opacity: 0.25;
   border-radius: var(--round-disc);
 }
